@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Signal Vale</title>
+<style>
+html,body{margin:0;height:100%;background:#0d1a24;overflow:hidden;font-family:system-ui,sans-serif}
+canvas{display:block;margin:auto;width:1280px;height:480px;background:#79b96a}
+#hud{position:fixed;left:14px;top:12px;color:#fff;background:rgba(8,24,32,.82);padding:10px 14px;border-radius:12px;border:1px solid #ffffff33;max-width:520px}
+#hud b{font-size:22px;letter-spacing:.04em}#hud .sub{font-size:13px;opacity:.92;margin-top:2px}#task{font-size:15px;margin-top:6px;color:#ffe9a3;font-weight:650}
+</style></head><body>
+<div id="hud"><b>SIGNAL VALE</b><div class="sub">WASD / arrows or click to move &middot; mouse aims lantern &middot; Shift run &middot; E cart &middot; M map</div><div id="task">Task: light 5 beacons, then reach the east gate.</div></div>
+<canvas id="c" width="1280" height="480"></canvas>
+<script>
+"use strict";
+const c=document.getElementById('c'),x=c.getContext('2d');
+const W=3400,H=1500,VW=1280,VH=480;
+const q=new URLSearchParams(location.search),scene=q.get('scene')||'1';
+let keys={},mouse={x:900,y:220,tx:null,ty:null};
+let p={x:260,y:900},cart={x:345,y:915},inCart=false,map=false,won=false,frame=0;
+const beacons=[[560,720],[1120,500],[1720,900],[2320,430],[2920,790]].map(a=>({x:a[0],y:a[1],on:false}));
+const gate={x:3220,y:620};
+const landmarks=[['Old Mill',680,360],['Stone Arch',1500,660],['Lake Town',2080,1120],['Watchtower',2680,280]];
+if(scene==='2'){p={x:980,y:640};cart={x:980,y:640};inCart=true;beacons[0].on=true;beacons[1].on=true;}
+if(scene==='3'){p={x:1750,y:820};cart={x:1840,y:850};beacons[0].on=beacons[1].on=beacons[2].on=true;map=true;}
+if(scene==='4'){p={x:2620,y:650};cart={x:2620,y:650};inCart=true;beacons.forEach((b,i)=>b.on=i<4);}
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=1;
+ if(k==='e'&&Math.hypot(p.x-cart.x,p.y-cart.y)<80){inCart=!inCart;if(inCart){p.x=cart.x;p.y=cart.y;}}
+ if(k==='m')map=!map;});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
+function pos(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*VW/r.width,y:(e.clientY-r.top)*VH/r.height};}
+c.addEventListener('mousemove',e=>{const a=pos(e);mouse.x=a.x;mouse.y=a.y;});
+c.addEventListener('click',e=>{const a=pos(e);mouse.tx=a.x;mouse.ty=a.y;});
+function cam(){return{x:Math.max(0,Math.min(W-VW,p.x-VW/2)),y:Math.max(0,Math.min(H-VH,p.y-VH/2))};}
+function rr(a,b,w,h,r){x.beginPath();x.roundRect(a,b,w,h,r);}
+function tree(tx,ty,s){x.fillStyle='rgba(0,0,0,.18)';x.beginPath();x.ellipse(tx,ty+16*s,20*s,6*s,0,0,7);x.fill();
+ x.fillStyle='#5b3a22';x.fillRect(tx-3*s,ty,6*s,20*s);
+ [['#1f5c2e',0,-22,24],['#2e7d3b',-13,-10,18],['#3f9a4c',13,-11,18],['#57b45e',0,-34,16]].forEach(t=>{x.fillStyle=t[0];x.beginPath();x.arc(tx+t[1]*s,ty+t[2]*s,t[3]*s,0,7);x.fill();});
+ x.fillStyle='#bfe8a8';x.beginPath();x.arc(tx-6*s,ty-30*s,5*s,0,7);x.fill();}
+function house(bx,by,s,wall,roof,label){
+ x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.ellipse(bx,by+38*s,62*s,13*s,0,0,7);x.fill();
+ x.fillStyle=wall;x.fillRect(bx-44*s,by-36*s,88*s,74*s);
+ x.strokeStyle='rgba(90,60,30,.35)';x.lineWidth=2;for(let i=-2;i<3;i++){x.beginPath();x.moveTo(bx-44*s,by+i*16*s);x.lineTo(bx+44*s,by+i*16*s);x.stroke();}
+ x.fillStyle=roof;x.beginPath();x.moveTo(bx-56*s,by-36*s);x.lineTo(bx,by-86*s);x.lineTo(bx+56*s,by-36*s);x.closePath();x.fill();
+ x.fillStyle='rgba(255,255,255,.25)';x.beginPath();x.moveTo(bx,by-86*s);x.lineTo(bx+56*s,by-36*s);x.lineTo(bx+18*s,by-36*s);x.closePath();x.fill();
+ x.fillStyle='#ffe9a3';[-26,12].forEach(o=>{x.fillRect(bx+o*s,by-18*s,15*s,19*s);x.strokeStyle='#6b4a2a';x.strokeRect(bx+o*s,by-18*s,15*s,19*s);});
+ x.fillStyle='#4a2f1d';rr(bx-9*s,by+2*s,18*s,36*s,7*s);x.fill();x.fillStyle='#ffd23f';x.beginPath();x.arc(bx+5*s,by+20*s,2.5*s,0,7);x.fill();
+ if(label){x.font='bold 19px system-ui';x.textAlign='center';x.fillStyle='rgba(0,0,0,.45)';const w=x.measureText(label).width+18;rr(bx-w/2,by-118*s,w,26,8);x.fill();x.fillStyle='#fff';x.fillText(label,bx,by-99*s);x.textAlign='left';}}
+function draw(){
+ frame++;
+ const sp=inCart?7.5:(keys.shift?5.2:3.2);
+ let dx=((keys.d||keys.arrowright)?sp:0)-((keys.a||keys.arrowleft)?sp:0);
+ let dy=((keys.s||keys.arrowdown)?sp:0)-((keys.w||keys.arrowup)?sp:0);
+ const cm0=cam();
+ if(mouse.tx!=null&&!dx&&!dy){const wx=mouse.tx+cm0.x,wy=mouse.ty+cm0.y,a=Math.atan2(wy-p.y,wx-p.x),d=Math.hypot(wx-p.x,wy-p.y);
+  if(d>10){dx=Math.cos(a)*sp;dy=Math.sin(a)*sp;}else mouse.tx=null;}
+ p.x=Math.max(35,Math.min(W-35,p.x+dx));p.y=Math.max(45,Math.min(H-35,p.y+dy));
+ if(inCart){cart.x=p.x;cart.y=p.y;}
+ beacons.forEach(b=>{if(Math.hypot(p.x-b.x,p.y-b.y)<52)b.on=true;});
+ const lit=beacons.filter(b=>b.on).length;
+ if(lit===5&&Math.hypot(p.x-gate.x,p.y-gate.y)<70)won=true;
+ document.getElementById('task').textContent=won?'Vale lit. You win! Crossed on foot and by cart.':
+  'Task: beacons '+lit+'/5'+(lit===5?' — reach the east gate':' — follow the dashed route')+(inCart?' · driving cart':' · E near cart to drive');
+ const cm=cam(),ox=-cm.x,oy=-cm.y;
+ // terrain
+ let g=x.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#a8d98d');g.addColorStop(.5,'#74b765');g.addColorStop(1,'#4d9257');
+ x.fillStyle=g;x.fillRect(0,0,VW,VH);
+ for(let i=0;i<90;i++){const tx=((i*389)%W)+ox,ty=((i*271)%H)+oy;
+  x.fillStyle=i%3?'rgba(255,255,190,.10)':'rgba(20,80,35,.13)';
+  x.beginPath();x.ellipse(tx,ty,90+(i%5)*28,26+(i%4)*10,(i%7)/7,0,7);x.fill();}
+ for(let i=0;i<650;i++){const tx=((i*197)%W)+ox,ty=((i*311)%H)+oy;
+  x.fillStyle=i%4?'rgba(255,255,255,.13)':'rgba(20,70,30,.18)';x.fillRect(tx,ty,18,3);}
+ // lake + river with banks
+ x.fillStyle='#7fc4e8';x.beginPath();x.ellipse(2160+ox,1240+oy,330,120,-.15,0,7);x.fill();
+ x.fillStyle='#a8dcf5';x.beginPath();x.ellipse(2100+ox,1210+oy,230,70,-.15,0,7);x.fill();
+ x.lineCap='round';
+ x.strokeStyle='#c9b183';x.lineWidth=104;x.beginPath();x.moveTo(900+ox,-60+oy);x.bezierCurveTo(1120+ox,420+oy,700+ox,920+oy,1010+ox,1580+oy);x.stroke();
+ x.strokeStyle='#4a90d9';x.lineWidth=84;x.beginPath();x.moveTo(900+ox,-60+oy);x.bezierCurveTo(1120+ox,420+oy,700+ox,920+oy,1010+ox,1580+oy);x.stroke();
+ x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=5;x.setLineDash([26,34]);x.lineDashOffset=-frame*.7;
+ x.beginPath();x.moveTo(880+ox,-40+oy);x.bezierCurveTo(1090+ox,420+oy,680+ox,920+oy,990+ox,1560+oy);x.stroke();x.setLineDash([]);
+ // road route through beacons to gate
+ const route=[{x:140,y:930}].concat(beacons,[gate]);
+ x.strokeStyle='#b99a62';x.lineWidth=46;x.beginPath();route.forEach((b,i)=>i?x.lineTo(b.x+ox,b.y+oy):x.moveTo(b.x+ox,b.y+oy));x.stroke();
+ x.strokeStyle='#e3cb96';x.lineWidth=36;x.beginPath();route.forEach((b,i)=>i?x.lineTo(b.x+ox,b.y+oy):x.moveTo(b.x+ox,b.y+oy));x.stroke();
+ x.strokeStyle='rgba(255,255,255,.75)';x.lineWidth=3;x.setLineDash([14,16]);x.beginPath();route.forEach((b,i)=>i?x.lineTo(b.x+ox,b.y+oy):x.moveTo(b.x+ox,b.y+oy));x.stroke();x.setLineDash([]);
+ // bridge over river on road
+ x.save();x.translate(905+ox,610+oy);x.rotate(-.32);
+ x.fillStyle='#8a5a33';x.fillRect(-95,-30,190,60);x.fillStyle='#a87344';
+ for(let i=-4;i<5;i++)x.fillRect(i*20-8,-30,13,60);
+ x.fillStyle='#5f3c20';x.fillRect(-95,-38,190,9);x.fillRect(-95,29,190,9);x.restore();
+ // forest
+ for(let i=0;i<260;i++){const tx=((i*173+80)%W)+ox,ty=((i*291+60)%H)+oy;
+  if(tx<-60||tx>VW+60||ty<-70||ty>VH+60)continue;
+  if(Math.hypot(tx-(p.x+ox),ty-(p.y+oy))<70)continue;
+  tree(tx,ty,.75+((i*37)%50)/90);}
+ // flowers
+ for(let i=0;i<140;i++){const tx=((i*239)%W)+ox,ty=((i*157)%H)+oy;
+  x.fillStyle=['#fff3a6','#ffb7d5','#ffffff'][i%3];x.beginPath();x.arc(tx,ty,3,0,7);x.fill();}
+ // landmarks
+ house(680+ox,360+oy,1.05,'#efe0bd','#9c3d2e','Old Mill');
+ x.save();x.translate(680+ox,268+oy);x.rotate(frame*.008);
+ x.strokeStyle='#6b4a2a';x.lineWidth=7;for(let i=0;i<4;i++){x.rotate(Math.PI/2);x.beginPath();x.moveTo(0,0);x.lineTo(0,-62);x.stroke();
+  x.fillStyle='#fff8e6';x.fillRect(2,-62,20,42);}x.restore();
+ // Stone Arch
+ x.fillStyle='rgba(0,0,0,.2)';x.beginPath();x.ellipse(1500+ox,706+oy,95,15,0,0,7);x.fill();
+ x.fillStyle='#b9c0c6';x.fillRect(1432+ox,560+oy,34,140);x.fillRect(1534+ox,560+oy,34,140);
+ x.beginPath();x.arc(1500+ox,565+oy,88,Math.PI,0);x.lineTo(1588+ox,600+oy);x.lineTo(1412+ox,600+oy);x.closePath();x.fill();
+ x.strokeStyle='rgba(70,80,90,.5)';x.lineWidth=3;for(let i=0;i<5;i++){x.beginPath();x.moveTo(1432+ox,585+i*28+oy);x.lineTo(1466+ox,585+i*28+oy);x.stroke();
+  x.beginPath();x.moveTo(1534+ox,585+i*28+oy);x.lineTo(1568+ox,585+i*28+oy);x.stroke();}
+ x.font='bold 19px system-ui';x.textAlign='center';x.fillStyle='rgba(0,0,0,.45)';rr(1500+ox-62,448+oy,124,26,8);x.fill();x.fillStyle='#fff';x.fillText('Stone Arch',1500+ox,467+oy);x.textAlign='left';
+ // Lake Town cluster
+ house(1980+ox,1080+oy,.85,'#f2dfc2','#7a4a8c','');
+ house(2080+ox,1120+oy,1,'#fff0d6','#315f8c','Lake Town');
+ house(2190+ox,1075+oy,.8,'#e8dcc0','#9c3d2e','');
+ house(2130+ox,1210+oy,.7,'#f7e7c8','#2e7d6b','');
+ // Watchtower
+ x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.ellipse(2680+ox,330+oy,62,13,0,0,7);x.fill();
+ x.fillStyle='#c9b48c';x.fillRect(2648+ox,190+oy,64,140);
+ x.strokeStyle='rgba(100,75,45,.45)';for(let i=0;i<6;i++){x.beginPath();x.moveTo(2648+ox,210+i*22+oy);x.lineTo(2712+ox,210+i*22+oy);x.stroke();}
+ x.fillStyle='#8c5a2b';x.beginPath();x.moveTo(2636+ox,192+oy);x.lineTo(2680+ox,128+oy);x.lineTo(2724+ox,192+oy);x.closePath();x.fill();
+ x.fillStyle='#ffe9a3';x.fillRect(2668+ox,222+oy,24,30);
+ x.strokeStyle='#d23b3b';x.lineWidth=4;x.beginPath();x.moveTo(2680+ox,128+oy);x.lineTo(2680+ox,96+oy);x.stroke();
+ x.fillStyle='#d23b3b';x.beginPath();x.moveTo(2680+ox,96+oy);x.lineTo(2714+ox,105+oy);x.lineTo(2680+ox,116+oy);x.closePath();x.fill();
+ x.font='bold 19px system-ui';x.textAlign='center';x.fillStyle='rgba(0,0,0,.45)';rr(2680+ox-66,58+oy,132,26,8);x.fill();x.fillStyle='#fff';x.fillText('Watchtower',2680+ox,77+oy);x.textAlign='left';
+ // beacons
+ beacons.forEach((b,i)=>{const bx=b.x+ox,by=b.y+oy;
+  if(b.on){const rg=x.createRadialGradient(bx,by,4,bx,by,95);rg.addColorStop(0,'rgba(255,210,63,.75)');rg.addColorStop(1,'rgba(255,210,63,0)');
+   x.fillStyle=rg;x.beginPath();x.arc(bx,by,95,0,7);x.fill();}
+  x.fillStyle='rgba(0,0,0,.22)';x.beginPath();x.ellipse(bx,by+30,34,9,0,0,7);x.fill();
+  x.fillStyle='#6b4a2a';x.fillRect(bx-6,by-8,12,40);
+  x.fillStyle=b.on?'#ffd23f':'#8b98a3';x.beginPath();x.moveTo(bx,by-52);x.lineTo(bx+24,by-18);x.lineTo(bx,by+8);x.lineTo(bx-24,by-18);x.closePath();x.fill();
+  x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+  x.fillStyle='#123';x.font='bold 15px system-ui';x.textAlign='center';x.fillText(String(i+1),bx,by-17);x.textAlign='left';});
+ // gate
+ const gx=gate.x+ox,gy=gate.y+oy;
+ x.fillStyle='rgba(0,0,0,.25)';x.beginPath();x.ellipse(gx,gy+58,78,14,0,0,7);x.fill();
+ x.fillStyle='#5b4a9e';x.fillRect(gx-58,gy-78,28,136);x.fillRect(gx+30,gy-78,28,136);
+ x.fillStyle='#7a68c9';x.beginPath();x.arc(gx,gy-72,72,Math.PI,0);x.lineTo(gx+72,gy-38);x.lineTo(gx-72,gy-38);x.closePath();x.fill();
+ x.fillStyle=lit===5?'#ffd23f':'rgba(30,30,60,.55)';x.fillRect(gx-30,gy-38,60,96);
+ x.font='bold 20px system-ui';x.textAlign='center';x.fillStyle='rgba(0,0,0,.5)';rr(gx-52,gy-178,104,28,8);x.fill();x.fillStyle='#fff';x.fillText('EAST GATE',gx,gy-158);x.textAlign='left';
+ // dashed guide to next objective
+ const nxt=beacons.find(b=>!b.on)||gate;
+ x.strokeStyle='#ffffff';x.setLineDash([9,9]);x.lineWidth=3.5;x.lineDashOffset=-frame*.8;
+ x.beginPath();x.moveTo(p.x+ox,p.y+oy);x.lineTo(nxt.x+ox,nxt.y+oy);x.stroke();x.setLineDash([]);
+ x.fillStyle='#ffdf5e';x.beginPath();x.arc(nxt.x+ox,nxt.y+oy-72+Math.sin(frame*.08)*5,10,0,7);x.fill();
+ x.strokeStyle='#8a6500';x.stroke();
+ // cart
+ const cx=cart.x+ox,cy=cart.y+oy;
+ x.fillStyle='rgba(0,0,0,.25)';x.beginPath();x.ellipse(cx,cy+26,48,11,0,0,7);x.fill();
+ x.fillStyle='#a83a32';rr(cx-42,cy-24,84,40,9);x.fill();
+ x.fillStyle='#c94f43';rr(cx-42,cy-24,84,15,8);x.fill();
+ x.fillStyle='#ffe0b3';x.fillRect(cx-30,cy-38,34,18);x.fillStyle='#7fc4e8';x.fillRect(cx+8,cy-36,26,16);
+ x.fillStyle='#22252a';[[-27,18],[27,18]].forEach(w=>{x.beginPath();x.arc(cx+w[0],cy+w[1],13,0,7);x.fill();
+  x.fillStyle='#cfd6dd';x.beginPath();x.arc(cx+w[0],cy+w[1],5,0,7);x.fill();x.fillStyle='#22252a';});
+ x.fillStyle='#fff';x.font='bold 12px system-ui';x.fillText('CART',cx-16,cy+4);
+ // character + lantern cone
+ const px=p.x+ox,py=p.y+oy;
+ const pa=Math.atan2(mouse.y-py,mouse.x-px);
+ x.fillStyle='rgba(255,210,63,.20)';x.beginPath();x.moveTo(px,py);x.arc(px,py,175,pa-.34,pa+.34);x.closePath();x.fill();
+ if(!inCart){
+  x.fillStyle='rgba(0,0,0,.25)';x.beginPath();x.ellipse(px,py+24,22,7,0,0,7);x.fill();
+  x.fillStyle='#2456a6';rr(px-15,py-8,30,34,11);x.fill();
+  x.fillStyle='#d23b3b';x.beginPath();x.moveTo(px-12,py-10);x.lineTo(px+18,py-2);x.lineTo(px-8,py+7);x.closePath();x.fill();
+  x.fillStyle='#f2c49b';x.beginPath();x.arc(px,py-24,13,0,7);x.fill();
+  x.fillStyle='#2b2118';x.beginPath();x.arc(px,py-29,13,Math.PI,0);x.fill();
+  x.fillStyle='#123';x.beginPath();x.arc(px-4,py-23,2,0,7);x.arc(px+5,py-23,2,0,7);x.fill();
+  x.strokeStyle='#f2c49b';x.lineWidth=6;x.beginPath();x.moveTo(px+13,py+2);x.lineTo(px+26,py-6);x.stroke();
+  x.fillStyle='#ffd23f';x.beginPath();x.arc(px+29,py-8,7,0,7);x.fill();x.strokeStyle='#8a6500';x.lineWidth=2;x.stroke();
+ } else {
+  x.fillStyle='#f2c49b';x.beginPath();x.arc(cx,cy-34,12,0,7);x.fill();
+  x.fillStyle='#2456a6';rr(cx-13,cy-24,26,22,8);x.fill();
+ }
+ // drifting motes
+ for(let i=0;i<70;i++){const mx=(i*167+frame*.45)%VW,my=(i*89)%VH;x.fillStyle='rgba(255,255,255,.55)';x.fillRect(mx,my,2.4,2.4);}
+ // compass + minimap
+ x.fillStyle='rgba(8,24,32,.85)';rr(1018,14,248,118,12);x.fill();x.strokeStyle='#ffffff44';x.stroke();
+ x.fillStyle='#8fd18a';rr(1028,24,228,92,8);x.fill();
+ x.strokeStyle='#4a90d9';x.lineWidth=7;x.beginPath();x.moveTo(1028+900/W*228,24);x.bezierCurveTo(1028+1100/W*228,60,1028+720/W*228,86,1028+1000/W*228,116);x.stroke();
+ x.strokeStyle='#e3cb96';x.lineWidth=4;x.beginPath();route.forEach((b,i)=>i?x.lineTo(1028+b.x/W*228,24+b.y/H*92):x.moveTo(1028+b.x/W*228,24+b.y/H*92));x.stroke();
+ landmarks.forEach(L=>{x.fillStyle='#5b3a22';x.fillRect(1028+L[1]/W*228-3,24+L[2]/H*92-3,6,6);});
+ beacons.forEach(b=>{x.fillStyle=b.on?'#ffd23f':'#fff';x.beginPath();x.arc(1028+b.x/W*228,24+b.y/H*92,4.5,0,7);x.fill();});
+ x.fillStyle='#7a68c9';x.fillRect(1028+gate.x/W*228-4,24+gate.y/H*92-4,8,8);
+ x.fillStyle='#e33';x.beginPath();x.arc(1028+p.x/W*228,24+p.y/H*92,6,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=2;x.stroke();
+ x.fillStyle='#fff';x.font='bold 13px system-ui';x.fillText('VALE MAP   N ↑   beacons '+lit+'/5',1032,128);
+ if(map){
+  x.fillStyle='rgba(5,18,26,.93)';rr(215,78,850,382,18);x.fill();x.strokeStyle='#ffffff55';x.stroke();
+  x.fillStyle='#fff';x.font='bold 27px system-ui';x.fillText('Signal Vale — full map',255,118);
+  x.font='16px system-ui';x.fillStyle='#ffe9a3';x.fillText('Follow the road east. Light every beacon. Drive the cart across the bridge.',255,142);
+  x.fillStyle='#79b96a';rr(255,158,770,262,12);x.fill();
+  x.strokeStyle='#4a90d9';x.lineWidth=18;x.beginPath();x.moveTo(255+900/W*770,158);x.bezierCurveTo(255+1100/W*770,220,255+720/W*770,300,255+1000/W*770,404);x.stroke();
+  x.strokeStyle='#e3cb96';x.lineWidth=9;x.beginPath();route.forEach((b,i)=>i?x.lineTo(255+b.x/W*770,158+b.y/H*262):x.moveTo(255+b.x/W*770,158+b.y/H*262));x.stroke();
+  x.setLineDash([8,8]);x.strokeStyle='#fff';x.lineWidth=3;x.beginPath();x.moveTo(255+p.x/W*770,158+p.y/H*262);x.lineTo(255+nxt.x/W*770,158+nxt.y/H*262);x.stroke();x.setLineDash([]);
+  landmarks.forEach(L=>{const lx=255+L[1]/W*770,ly=158+L[2]/H*262;x.fillStyle='#5b3a22';x.fillRect(lx-7,ly-7,14,14);
+   x.fillStyle='#fff';x.font='bold 15px system-ui';x.fillText(L[0],lx+12,ly+5);});
+  beacons.forEach((b,i)=>{const bx=255+b.x/W*770,by=158+b.y/H*262;x.fillStyle=b.on?'#ffd23f':'#fff';
+   x.beginPath();x.arc(bx,by,11,0,7);x.fill();x.fillStyle='#123';x.font='bold 12px system-ui';x.textAlign='center';x.fillText(String(i+1),bx,by+4);x.textAlign='left';});
+  x.fillStyle='#7a68c9';x.fillRect(255+gate.x/W*770-9,158+gate.y/H*262-9,18,18);
+  x.fillStyle='#fff';x.font='bold 15px system-ui';x.fillText('Gate',255+gate.x/W*770-14,158+gate.y/H*262+34);
+  x.fillStyle='#e33';x.beginPath();x.arc(255+p.x/W*770,158+p.y/H*262,10,0,7);x.fill();x.strokeStyle='#fff';x.lineWidth=3;x.stroke();
+  x.fillStyle='#fff';x.font='bold 15px system-ui';x.fillText('You',255+p.x/W*770+14,158+p.y/H*262+5);
+ }
+ if(won){x.fillStyle='rgba(8,24,32,.88)';rr(390,170,500,130,18);x.fill();x.strokeStyle='#ffd23f';x.stroke();
+  x.fillStyle='#ffd23f';x.font='bold 38px system-ui';x.textAlign='center';x.fillText('VALE LIT',640,225);
+  x.fillStyle='#fff';x.font='18px system-ui';x.fillText('Five beacons lit. East gate reached.',640,262);x.textAlign='left';}
+ requestAnimationFrame(draw);
+}
+draw();
+</script></body></html>
